@@ -381,15 +381,24 @@ let searched = false;
 let lastQuery = "";
 let listScroll = 0;
 
+const OLD_FORMAT_HINT = "An older PyTorch format. Loading it can run code contained in the file.";
+const QUANT_HINT = "A quantisation: the model stored with fewer bits per weight. The Help page explains the name.";
 const TAG_HINTS = {
+  // A label can be text the user typed; without a prototype, "constructor" finds no hint.
+  __proto__: null,
   GGUF: "Holds GGUF files, the format of llama.cpp. You usually need just one quantisation.",
   Gated: "The publisher asks you to accept terms first. Needs an HF_TOKEN with access.",
   "In storage": "Already in storage, so it cannot be ticked again.",
   "Partly in storage": "Some of these files are already in storage. Ticking fetches the rest.",
+  "vision projector": "The mmproj file. llama.cpp needs it beside the main GGUF file for image input.",
+  safetensors: "The original weights as plain data, for Transformers, vLLM and similar software.",
+  bin: OLD_FORMAT_HINT,
+  pt: OLD_FORMAT_HINT,
+  pth: OLD_FORMAT_HINT,
 };
 
 function tag(label) {
-  return h("span", { class: "tag", title: TAG_HINTS[label] }, label);
+  return h("span", { class: "tag", title: TAG_HINTS[label] || (QUANT_FOLDER.test(label) ? QUANT_HINT : null) }, label);
 }
 
 function tagItems(m) {
@@ -1068,7 +1077,7 @@ function jobLabels(job) {
 }
 
 function labelTags(job) {
-  return jobLabels(job).map((label) => h("span", { class: "tag" }, label));
+  return jobLabels(job).map(tag);
 }
 
 async function jobAction(job, action) {
@@ -1354,7 +1363,7 @@ function renderModels() {
           "td",
           {},
           h("a", { class: "mono result-id", href }, m.id),
-          h("div", { class: "labels" }, storedLabels(storedUnits(m.files)).map((label) => h("span", { class: "tag" }, label))),
+          h("div", { class: "labels" }, storedLabels(storedUnits(m.files)).map(tag)),
         ),
         h("td", { class: "col-source" }, sourceLabel(sourceById(m.source))),
         h("td", { class: "col-size" }, fmtSize(m.size), h("div", { class: "bar size-bar" }, h("div", {}))),
