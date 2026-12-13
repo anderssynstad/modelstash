@@ -380,6 +380,13 @@ const MODEL_ID = /^[A-Za-z0-9][\w.-]*\/[A-Za-z0-9][\w.-]*$/;
 let searched = false;
 let lastQuery = "";
 let listScroll = 0;
+let results = [];
+let resultSource = "";
+// The column the shown rows are ordered by; null keeps the order the Hub returned.
+let resultKey = null;
+let resultDown = true;
+// The columns that show what the Hub sorted by, largest or newest first.
+const HUB_COLUMN = { downloads: "downloads", likes: "likes", last_modified: "modified" };
 
 const OLD_FORMAT_HINT = "An older PyTorch format. Loading it can run code contained in the file.";
 const QUANT_HINT = "A quantisation: the model stored with fewer bits per weight. The Help page explains the name.";
@@ -423,17 +430,53 @@ function setResultsTitle() {
     : `${sort} models on ${source}`;
 }
 
+function resultOrder(a, b) {
+  if (resultKey === "id" || resultKey === "pipeline") return (a[resultKey] || "").localeCompare(b[resultKey] || "");
+  if (resultKey === "modified") return new Date(a.modified) - new Date(b.modified);
+  return (a[resultKey] ?? 0) - (b[resultKey] ?? 0);
+}
+
+function renderResults() {
+  for (const button of document.querySelectorAll("[data-result-sort]")) {
+    const th = button.closest("th");
+    if (button.dataset.resultSort === resultKey) th.setAttribute("aria-sort", resultDown ? "descending" : "ascending");
+    else th.removeAttribute("aria-sort");
+  }
+  const direction = resultDown ? -1 : 1;
+  const shown = resultKey ? [...results].sort((a, b) => direction * resultOrder(a, b)) : results;
+  $("results").replaceChildren(
+    ...shown.map((m) => {
+      const href = `#explore/${resultSource}/${m.id}`;
+      return h(
+        "tr",
+        {
+          class: "model-row",
+          // The whole row opens the model; the link inside is there for the keyboard and new tabs.
+          onclick: (event) => {
+            if (!event.target.closest("a")) location.hash = href;
+          },
+        },
+        h("td", {}, h("a", { class: "mono result-id", href }, m.id)),
+        h("td", {}, tagItems(m)),
+        h("td", { class: "col-task" }, m.pipeline || ""),
+        h("td", { class: "num" }, m.downloads != null ? compact.format(m.downloads) : ""),
+        h("td", { class: "num" }, m.likes != null ? compact.format(m.likes) : ""),
+        h("td", { class: "col-date" }, m.modified ? fmtDate(new Date(m.modified)) : ""),
+      );
+    }),
+  );
+}
+
 async function runSearch() {
   searched = true;
   lastQuery = $("search-q").value.trim();
   setResultsTitle();
   const source = searchSource().id;
   const sort = $("search-sort").value;
-  // The Hub sorts, always largest or newest first; the header shows which column it used.
-  for (const button of document.querySelectorAll("[data-search-sort]")) {
-    if (button.dataset.searchSort === sort) button.closest("th").setAttribute("aria-sort", "descending");
-    else button.closest("th").removeAttribute("aria-sort");
-  }
+  results = [];
+  resultSource = source;
+  resultKey = HUB_COLUMN[sort] || null;
+  resultDown = true;
   const list = $("results");
   const note = (text, error) => h("tr", {}, h("td", { colspan: "6", class: error ? "note error" : "note" }, text));
   list.replaceChildren(note("Searching…"));
@@ -443,36 +486,23 @@ async function runSearch() {
       list.replaceChildren(note("No models found. Try fewer or different words."));
       return;
     }
-    list.replaceChildren(
-      ...models.map((m) => {
-        const href = `#explore/${source}/${m.id}`;
-        return h(
-          "tr",
-          {
-            class: "model-row",
-            // The whole row opens the model; the link inside is there for the keyboard and new tabs.
-            onclick: (event) => {
-              if (!event.target.closest("a")) location.hash = href;
-            },
-          },
-          h("td", {}, h("a", { class: "mono result-id", href }, m.id)),
-          h("td", {}, tagItems(m)),
-          h("td", { class: "col-task" }, m.pipeline || ""),
-          h("td", { class: "num" }, m.downloads != null ? compact.format(m.downloads) : ""),
-          h("td", { class: "num" }, m.likes != null ? compact.format(m.likes) : ""),
-          h("td", { class: "col-date" }, m.modified ? fmtDate(new Date(m.modified)) : ""),
-        );
-      }),
-    );
+    results = models;
+    renderResults();
   } catch (e) {
     list.replaceChildren(note(e.message, true));
   }
 }
 
-for (const button of document.querySelectorAll("[data-search-sort]")) {
+// The headers reorder the rows already shown; the menu beside the search box asks the Hub for another list.
+for (const button of document.querySelectorAll("[data-result-sort]")) {
   button.addEventListener("click", () => {
-    $("search-sort").value = button.dataset.searchSort;
-    runSearch();
+    if (!results.length) return;
+    if (resultKey === button.dataset.resultSort) resultDown = !resultDown;
+    else {
+      resultKey = button.dataset.resultSort;
+      resultDown = resultKey !== "id" && resultKey !== "pipeline"; // biggest and newest first
+    }
+    renderResults();
   });
 }
 
