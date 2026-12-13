@@ -1,0 +1,49 @@
+services:
+  modelstash:
+    build: .
+    image: modelstash
+    restart: unless-stopped
+    init: true
+    # Must be a user that may write to the NFS export.
+    user: "1000:1000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      # Every HF_* variable is passed straight to huggingface_hub.
+      HF_TOKEN: ${HF_TOKEN:-}
+      # Scratch space for the library (not the models); the root filesystem is read-only.
+      HF_HOME: /tmp/huggingface
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      # HF_ENDPOINT: https://huggingface.co
+      # HF_XET_HIGH_PERFORMANCE: "1"
+    volumes:
+      - models:/models
+    # No published ports: the only way in is through Traefik, which handles TLS and login.
+    networks:
+      - traefik
+    labels:
+      traefik.enable: "true"
+      traefik.http.routers.modelstash.rule: Host(`${MODELSTASH_HOST}`)
+      traefik.http.routers.modelstash.entrypoints: websecure
+      traefik.http.routers.modelstash.tls: "true"
+      # Replace with your own authentication middleware. Modelstash has no login of its own.
+      traefik.http.routers.modelstash.middlewares: ${TRAEFIK_AUTH_MIDDLEWARE}
+      traefik.http.services.modelstash.loadbalancer.server.port: "8080"
+
+volumes:
+  models:
+    driver: local
+    driver_opts:
+      type: nfs
+      # rw: Modelstash downloads to and deletes from this share.
+      o: addr=10.100.1.20,nfsvers=4.1,rw
+      device: ":/volume1/models"
+
+networks:
+  traefik:
+    external: true
