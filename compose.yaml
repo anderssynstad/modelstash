@@ -41,8 +41,8 @@ volumes:
     driver_opts:
       type: nfs
       # rw: Modelstash downloads to and deletes from this share.
-      o: addr=10.100.1.20,nfsvers=4.1,rw
-      device: ":/volume1/models"
+      o: addr=192.0.2.10,nfsvers=4.1,rw
+      device: ":/export/models"
 
 networks:
   traefik:
