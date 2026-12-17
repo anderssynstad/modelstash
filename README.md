@@ -160,7 +160,7 @@ Hub. This proves a file arrived intact. It says nothing about whether its publis
 A watchdog writes a small probe file to the storage every 30 seconds.
 
 - While the probe fails, `/healthz` returns 503, the container shows as `unhealthy`, and the web
-  UI turns off downloading and deleting. Traefik stops routing to an unhealthy container.
+  UI turns off downloading and deleting.
 - If the NFS server is unreachable, the tool waits. NFS mounts are `hard` by default and recover
   by themselves.
 - If the mount has a stale file handle, the process exits after three failed probes. The restart
@@ -232,4 +232,4 @@ Hugging Face is the only source so far; the storage layout and the API leave roo
 Tested by running the container against a local folder: search, model pages, queueing, checksum
 verification with real small downloads, deleting, and the GGUF and template views. Pausing and
 reordering are tested with simulated downloads. Not yet exercised end to end: the compose setup
-with a real NFS share and Traefik, and pausing a large real download.
+with a real NFS share, and pausing a large real download.

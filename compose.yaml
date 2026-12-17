@@ -23,17 +23,6 @@ services:
       # HF_XET_HIGH_PERFORMANCE: "1"
     volumes:
       - models:/models
-    # No published ports: the only way in is through Traefik, which handles TLS and login.
-    networks:
-      - traefik
-    labels:
-      traefik.enable: "true"
-      traefik.http.routers.modelstash.rule: Host(`${MODELSTASH_HOST}`)
-      traefik.http.routers.modelstash.entrypoints: websecure
-      traefik.http.routers.modelstash.tls: "true"
-      # Replace with your own authentication middleware. Modelstash has no login of its own.
-      traefik.http.routers.modelstash.middlewares: ${TRAEFIK_AUTH_MIDDLEWARE}
-      traefik.http.services.modelstash.loadbalancer.server.port: "8080"
 
 volumes:
   models:
@@ -43,7 +32,3 @@ volumes:
       # rw: Modelstash downloads to and deletes from this share.
       o: addr=192.0.2.10,nfsvers=4.1,rw
       device: ":/export/models"
-
-networks:
-  traefik:
-    external: true
