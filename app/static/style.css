@@ -166,8 +166,6 @@ main { max-width: 76rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .results .num { text-align: right; white-space: nowrap; }
 .results .col-task, .results .col-date { color: var(--muted); font-size: 0.8667rem; white-space: nowrap; }
 .result-id { color: inherit; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
-.meta { display: flex; flex-wrap: wrap; gap: 0.15rem 0.9rem; color: var(--muted); font-size: 0.8667rem; }
-.meta > :empty { display: none; }
 .meta-tags { display: flex; gap: 0.3rem; }
 .tag[title] { cursor: help; }
 .tag { padding: 0 0.4rem; border: 1px solid var(--line); border-radius: 3px; color: var(--ink); font-family: var(--sans); font-size: 0.8667rem; font-weight: 400; white-space: nowrap; }
