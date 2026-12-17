@@ -294,12 +294,6 @@ main { max-width: 76rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .tick:checked::before { transform: scale(1); }
 .tick:indeterminate::before { transform: scale(1); clip-path: inset(40% 8%); }
 .tick:disabled { opacity: 0.4; cursor: not-allowed; }
-label.file, .quants tbody tr { cursor: pointer; }
-.quants th, .quants td { vertical-align: middle; }
-.quants .tick-cell { width: 1%; padding-right: 0; }
-.quants .col-size { width: 50%; }
-.quants tbody tr:hover td, .quants tr.picked td, .quants tr.hl td, .file.picked, .file.hl { background: var(--bg); }
-.quants tr.picked td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .labels { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
 .labels:empty { display: none; }
 
