@@ -35,7 +35,7 @@ This runs Modelstash against a local folder, without NFS or a reverse proxy:
 docker build -t modelstash .
 mkdir -p models
 docker run --rm --init \
-  --read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges:true \
+  --read-only --tmpfs /tmp:size=256m --cap-drop ALL --security-opt no-new-privileges:true \
   --user "$(id -u):$(id -g)" \
   -e HF_HOME=/tmp/huggingface \
   -p 127.0.0.1:8080:8080 \
@@ -67,7 +67,7 @@ Released images are published as `ghcr.io/anderssynstad/modelstash`, tagged with
        user: "1000:1000"
        read_only: true
        tmpfs:
-         - /tmp
+         - /tmp:size=256m
        cap_drop:
          - ALL
        security_opt:

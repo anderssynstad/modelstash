@@ -2,6 +2,7 @@
 
 import os
 import re
+import tempfile
 from pathlib import Path
 
 from huggingface_hub import HfApi, hf_hub_download
@@ -51,7 +52,9 @@ def text_file(repo_id: str, path: str) -> str:
         raise FileNotFoundError(path)
     if found[0].size > TEXT_LIMIT:
         raise ValueError("The file is too large to show here.")
-    return Path(hf_hub_download(repo_id, path)).read_text(encoding="utf-8", errors="replace")
+    # Fetched into a folder that is removed again; the library's own cache would keep every file.
+    with tempfile.TemporaryDirectory() as scratch:
+        return Path(hf_hub_download(repo_id, path, local_dir=scratch)).read_text(encoding="utf-8", errors="replace")
 
 
 def search(query: str, sort: str, limit: int) -> list[dict]:
