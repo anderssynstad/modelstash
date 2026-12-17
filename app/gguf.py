@@ -1,5 +1,6 @@
 """Reads the metadata block of a GGUF file. The file is untrusted, so every length is bounded."""
 
+import functools
 import math
 import struct
 from pathlib import Path
@@ -8,6 +9,7 @@ MAX_PAIRS = 10_000
 MAX_ELEMENTS = 10_000_000
 MAX_TEXT = 1 << 20  # longest string returned; chat templates are a few kB
 MAX_METADATA = 256 << 20
+MAX_KEPT_TEMPLATE = 64 << 10  # longest chat template held in memory between requests
 SAMPLE = 5
 
 _SCALARS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
@@ -15,6 +17,7 @@ _NAMES = dict(enumerate(
     ("uint8", "int8", "uint16", "int16", "uint32", "int32", "float32", "bool", "string", "array", "uint64", "int64", "float64")
 ))
 _STRING, _ARRAY = 8, 9
+_TOO_LONG = object()
 
 
 class _Reader:
@@ -73,10 +76,24 @@ class _Reader:
 
 
 def chat_template(path: Path) -> str | None:
+    # Reading walks the whole vocabulary, so the answer is kept until the file changes.
+    stat = path.stat()
+    template = _kept_template(path, stat.st_size, stat.st_mtime_ns)
+    return _read_template(path) if template is _TOO_LONG else template
+
+
+def _read_template(path: Path) -> str | None:
     for entry in read(path)["metadata"]:
         if entry["key"] == "tokenizer.chat_template" and isinstance(entry["value"], str):
             return entry["value"]
     return None
+
+
+@functools.lru_cache(maxsize=512)
+def _kept_template(path: Path, size: int, modified: int) -> object:
+    # A hostile file can carry a megabyte here; such a template is read again each time, not kept.
+    template = _read_template(path)
+    return _TOO_LONG if template and len(template) > MAX_KEPT_TEMPLATE else template
 
 
 def read(path: Path) -> dict:

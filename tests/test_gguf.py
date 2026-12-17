@@ -85,3 +85,23 @@ def test_chat_template_is_found_or_reported_missing(tmp_path):
     assert gguf.chat_template(with_template) == "{{ messages }}"
     without = write(tmp_path, build(pair("general.name", 8, text("x"))))
     assert gguf.chat_template(without) is None
+
+
+def test_chat_template_is_read_once_until_the_file_changes(tmp_path, monkeypatch):
+    reads = []
+    read = gguf.read
+    monkeypatch.setattr(gguf, "read", lambda path: reads.append(path) or read(path))
+    path = write(tmp_path, build(pair("tokenizer.chat_template", 8, text("{{ old }}"))))
+    assert gguf.chat_template(path) == gguf.chat_template(path) == "{{ old }}"
+    assert len(reads) == 1
+    write(tmp_path, build(pair("tokenizer.chat_template", 8, text("{{ changed }}"))))
+    assert gguf.chat_template(path) == "{{ changed }}"
+    assert len(reads) == 2
+
+
+def test_an_oversized_chat_template_is_returned_but_not_kept(tmp_path):
+    template = "x" * (gguf.MAX_KEPT_TEMPLATE + 1)
+    path = write(tmp_path, build(pair("tokenizer.chat_template", 8, text(template))))
+    assert gguf.chat_template(path) == template
+    stat = path.stat()
+    assert gguf._kept_template(path, stat.st_size, stat.st_mtime_ns) is gguf._TOO_LONG
