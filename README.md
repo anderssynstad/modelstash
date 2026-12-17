@@ -115,6 +115,7 @@ The web UI is served on port 8080 in the container.
 | `HF_HOME` | Scratch space for the Hugging Face library. Keep it on the tmpfs; models do not go here. |
 | other `HF_*` | Passed to `huggingface_hub` untouched, for example `HF_ENDPOINT` or `HF_XET_HIGH_PERFORMANCE`. |
 | `MODELS_DIR` | Where models are stored inside the container. Default `/models`. |
+| `ALLOWED_HOSTS` | Optional hardening. Comma-separated host names Modelstash answers to, for example `models.example.lan` or `*.example.lan`. Requests under any other name are refused; `127.0.0.1` and `localhost` always work. Unset, every name is accepted. |
 
 ## How it works
 
@@ -174,6 +175,8 @@ A watchdog writes a small probe file to the storage every 30 seconds.
 - **Self-contained web UI.** No scripts, styles, fonts or images from other origins, enforced by a
   `default-src 'self'` content security policy. It works without internet access in the browser.
 - **Cross-site requests are refused** for anything that changes state.
+- **Host names can be pinned.** With `ALLOWED_HOSTS` set, a request under any other host name is
+  refused, which stops DNS rebinding.
 - **Model cards are untrusted.** READMEs are shown through a small built-in Markdown renderer:
   HTML in them is dropped and images are not loaded.
 - **GGUF files are untrusted.** The metadata reader bounds every length it reads.

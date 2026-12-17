@@ -1,5 +1,6 @@
 """Modelstash web app: JSON API plus the static web UI."""
 
+import os
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
@@ -35,6 +37,11 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Modelstash", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
+
+# Optional hardening: requests under any other host name are refused, which stops DNS rebinding.
+# The image's health check calls 127.0.0.1, so that name always stays allowed.
+if allowed_hosts := [name.strip() for name in os.environ.get("ALLOWED_HOSTS", "").split(",") if name.strip()]:
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[*allowed_hosts, "127.0.0.1", "localhost"])
 
 
 @app.middleware("http")
