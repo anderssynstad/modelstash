@@ -412,16 +412,6 @@ function tagItems(m) {
   return h("span", { class: "meta-tags" }, m.gguf && tag("GGUF"), m.gated && tag("Gated"));
 }
 
-function metaItems(m) {
-  return [
-    tagItems(m),
-    h("span", {}, m.pipeline || ""),
-    h("span", {}, m.downloads != null ? `${compact.format(m.downloads)} downloads` : ""),
-    h("span", {}, m.likes != null ? `${compact.format(m.likes)} likes` : ""),
-    h("span", {}, m.modified ? `Updated ${fmtDate(new Date(m.modified))}` : ""),
-  ];
-}
-
 function setResultsTitle() {
   const source = searchSource().name;
   const sort = $("search-sort").selectedOptions[0].textContent;
