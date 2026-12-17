@@ -117,3 +117,10 @@ def test_delete_files_refuses_paths_outside_the_model_and_touches_nothing(root, 
 def test_gguf_files_lists_first_parts_and_skips_vision_projectors(root):
     make(root, files=("m-Q4_K_M.gguf", "mmproj-F16.gguf", "Q8_0/m-00001-of-00002.gguf", "Q8_0/m-00002-of-00002.gguf", "config.json"))
     assert storage.gguf_files("huggingface", "acme", "tiny") == ["Q8_0/m-00001-of-00002.gguf", "m-Q4_K_M.gguf"]
+
+
+def test_probe_reports_missing_storage_and_writes_nothing(root, monkeypatch):
+    assert storage._probe() is None
+    assert not list(root.iterdir())
+    monkeypatch.setattr(storage, "MODELS_DIR", root / "gone")
+    assert isinstance(storage._probe(), FileNotFoundError)

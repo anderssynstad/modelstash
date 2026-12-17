@@ -158,13 +158,15 @@ Hub. This proves a file arrived intact. It says nothing about whether its publis
 
 ### When storage fails
 
-A watchdog writes a small probe file to the storage every 30 seconds.
+A watchdog asks the storage for its status every 30 seconds, without writing to it. This shows
+that the storage answers, not that it is writable: a read-only share is only noticed when a
+download or delete fails.
 
-- While the probe fails, `/healthz` returns 503, the container shows as `unhealthy`, and the web
+- While the check fails, `/healthz` returns 503, the container shows as `unhealthy`, and the web
   UI turns off downloading and deleting.
 - If the NFS server is unreachable, the tool waits. NFS mounts are `hard` by default and recover
   by themselves.
-- If the mount has a stale file handle, the process exits after three failed probes. The restart
+- If the mount has a stale file handle, the process exits after three failed checks. The restart
   policy starts the container again, and Docker mounts the volume afresh.
 
 ## Security

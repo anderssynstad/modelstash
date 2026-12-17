@@ -128,17 +128,15 @@ def discard_partials(repo: Path) -> None:
 
 def _probe() -> OSError | None:
     try:
-        with open(MODELS_DIR / ".modelstash-probe", "w") as f:
-            f.write(str(time.time()))
-            f.flush()
-            os.fsync(f.fileno())
+        # Asks the server without writing, so nothing is left on the share.
+        os.statvfs(MODELS_DIR)
     except OSError as e:
         return e
     return None
 
 
 class Watchdog:
-    """Checks that the storage accepts writes, and exits when only a remount can fix it.
+    """Checks that the storage answers, and exits when only a remount can fix it.
 
     An unreachable server is waited out: a hard NFS mount recovers by itself, and a restart
     while the server is down could leave the container unable to start. A stale file handle
