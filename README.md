@@ -228,6 +228,15 @@ The backend is FastAPI served by uvicorn. The tests need only the standard libra
 python -m pytest tests
 ```
 
+`requirements.txt` is generated from `requirements.in` and pins every package with its hashes.
+After changing `requirements.in`, regenerate it on the Python version the image uses. Add
+`--upgrade` to move every package to its newest version:
+
+```sh
+docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$PWD:/src" -w /src python:3.15-slim \
+  sh -c "pip install -q pip-tools && python -m piptools compile --generate-hashes requirements.in"
+```
+
 ## Status
 
 Hugging Face is the only source so far; the storage layout and the API leave room for more.
