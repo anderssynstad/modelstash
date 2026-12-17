@@ -53,14 +53,14 @@ storage, so keep it on `127.0.0.1` or put it behind a proxy that authenticates.
 The intended setup has the models on an NFS share.
 
 Released images are published as `ghcr.io/anderssynstad/modelstash`, tagged with the full version
-(`0.0.1`), the minor version (`0.0`) and `latest`.
+(`1.2.3`), the minor version (`1.2`) and `latest`.
 
 1. Save this as `compose.yaml`:
 
    ```yaml
    services:
      modelstash:
-       image: ghcr.io/anderssynstad/modelstash:0.0.1
+       image: ghcr.io/anderssynstad/modelstash:latest
        restart: unless-stopped
        init: true
        # Must be a user that may write to the NFS export.
