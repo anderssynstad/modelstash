@@ -50,18 +50,62 @@ storage, so keep it on `127.0.0.1` or put it behind a proxy that authenticates.
 
 ## Deploy
 
-`compose.yaml` describes the intended setup: models on an NFS share, and Traefik in front for TLS
-and authentication. No ports are published; Traefik is the only way in.
+The intended setup has the models on an NFS share.
 
-1. In `compose.yaml`, point the `models` volume at your NFS export (`addr=` and `device:`), and
-   set `user:` to a user that may write there.
-2. Copy `.env.example` to `.env` and fill in the host name, your Traefik authentication
-   middleware, and optionally a Hugging Face token.
-3. Start it:
+Released images are published as `ghcr.io/anderssynstad/modelstash`, tagged with the full version
+(`0.0.1`), the minor version (`0.0`) and `latest`.
+
+1. Save this as `compose.yaml`:
+
+   ```yaml
+   services:
+     modelstash:
+       image: ghcr.io/anderssynstad/modelstash:0.0.1
+       restart: unless-stopped
+       init: true
+       # Must be a user that may write to the NFS export.
+       user: "1000:1000"
+       read_only: true
+       tmpfs:
+         - /tmp
+       cap_drop:
+         - ALL
+       security_opt:
+         - no-new-privileges:true
+       environment:
+         # Every HF_* variable is passed straight to huggingface_hub.
+         HF_TOKEN: ${HF_TOKEN:-}
+         # Scratch space for the library (not the models); the root filesystem is read-only.
+         HF_HOME: /tmp/huggingface
+         HF_HUB_DISABLE_TELEMETRY: "1"
+       volumes:
+         - models:/models
+
+   volumes:
+     models:
+       driver: local
+       driver_opts:
+         type: nfs
+         # rw: Modelstash downloads to and deletes from this share.
+         o: addr=192.0.2.10,nfsvers=4.1,rw
+         device: ":/export/models"
+   ```
+
+2. Point the `models` volume at your NFS export (`addr=` and `device:`), and set `user:` to a
+   user that may write there.
+3. For gated or private models, create `.env` beside it with a Hugging Face token:
 
    ```sh
-   docker compose up -d --build
+   HF_TOKEN=...
    ```
+
+4. Start it:
+
+   ```sh
+   docker compose up -d
+   ```
+
+The web UI is served on port 8080 in the container.
 
 ### Settings
 
@@ -124,8 +168,7 @@ A watchdog writes a small probe file to the storage every 30 seconds.
 
 ## Security
 
-- **No built-in authentication.** Put it behind a reverse proxy that authenticates, as the
-  compose file does.
+- **No built-in authentication.** Put it behind a reverse proxy that authenticates.
 - **Hardened container.** Non-root user, read-only root filesystem, no capabilities, no published
   ports.
 - **Self-contained web UI.** No scripts, styles, fonts or images from other origins, enforced by a
