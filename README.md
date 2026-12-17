@@ -199,6 +199,7 @@ The web UI is a client of a small JSON API, which can also be scripted.
 | `GET /api/downloads/{id}/log?after=` | Its log lines |
 | `DELETE /api/downloads/{id}` | Remove a finished download from the list |
 | `GET /api/models` | Stored models and their files |
+| `GET /api/models/{source}/{org}/{repo}` | One stored model and its files |
 | `DELETE /api/models/{source}/{org}/{repo}` | Delete a stored model |
 | `POST /api/models/{source}/{org}/{repo}/delete-files` | Delete some of its files: `{"paths": ["..."]}` |
 | `GET /api/models/{source}/{org}/{repo}/gguf?path=` | Metadata of a stored GGUF file |

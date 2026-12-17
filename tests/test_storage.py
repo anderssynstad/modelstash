@@ -43,6 +43,15 @@ def test_list_models_reports_files_without_download_bookkeeping(root):
     assert model["size"] == 20
 
 
+def test_get_model_reports_one_model_as_the_list_does(root):
+    make(root, repo="tiny", files=("model.gguf", "sub/config.json"))
+    make(root, repo="other")
+    [other, tiny] = storage.list_models()
+    assert storage.get_model("huggingface", "acme", "tiny") == tiny
+    with pytest.raises(FileNotFoundError):
+        storage.get_model("huggingface", "acme", "missing")
+
+
 def test_delete_model_removes_the_model_and_its_empty_org(root):
     make(root, repo="tiny")
     storage.delete_model("huggingface", "acme", "tiny")

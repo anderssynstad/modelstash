@@ -28,7 +28,7 @@ async function api(path, options = {}) {
   if (!response.ok) {
     const detail = data && data.detail;
     const text = Array.isArray(detail) ? detail.map((d) => d.msg).join("; ") : detail;
-    throw new Error(text || `Request failed (${response.status})`);
+    throw Object.assign(new Error(text || `Request failed (${response.status})`), { status: response.status });
   }
   // A login page from the reverse proxy arrives as HTML with status 200.
   if (data === null) throw new Error("Unexpected response. Reload the page.");
@@ -883,19 +883,18 @@ async function showModel(source, id) {
   const crumb = h("p", { class: "crumb" }, h("a", { href: "#explore" }, lastQuery ? `Back to the results for "${lastQuery}"` : "Back to the list of models"));
   box.replaceChildren(crumb, h("h1", { class: "mono" }, id), h("p", { class: "note" }, "Loading files…"));
   let model;
-  let storedModels;
+  let local;
   try {
-    [model, storedModels] = await Promise.all([
-      api(`/api/explore/model?${new URLSearchParams({ source, repo_id: id })}`),
-      api("/api/models").catch(() => []), // without storage nothing is marked as stored
-    ]);
+    model = await api(`/api/explore/model?${new URLSearchParams({ source, repo_id: id })}`);
+    // The folder carries the Hub's own spelling of the id, so storage is asked once that is known.
+    const [org, repo] = model.id.split("/");
+    local = await api(modelUrl({ source, org, repo })).catch(() => null); // without storage nothing is marked as stored
   } catch (e) {
     if (box.dataset.key === key) box.replaceChildren(crumb, h("h1", { class: "mono" }, id), h("p", { class: "note error" }, e.message));
     return;
   }
   if (box.dataset.key !== key || box.hidden) return;
 
-  const local = storedModels.find((m) => m.source === source && m.id === model.id);
   const storedSizes = new Map(local ? local.files.map((f) => [f.path, f.size]) : []);
   const files = model.files.map((f) => ({ ...f, stored: storedSizes.get(f.path) === f.size }));
   const { quants, rest } = splitQuants(files);
@@ -1641,13 +1640,16 @@ async function showStored(source, id, reload = false) {
   const crumb = h("p", { class: "crumb" }, h("a", { href: "#browse" }, "Back to the stored models"));
   const explore = h("a", { href: `#explore/${source}/${id}` }, "Get more files from this model");
   if (!reload) box.replaceChildren(crumb, h("h1", { class: "mono" }, id), h("p", { class: "note" }, "Reading storage…"));
-  let model;
+  let model = null;
   try {
-    models = await api("/api/models");
-    model = models.find((m) => m.source === source && m.id === id);
+    const [org, repo] = id.split("/");
+    model = await api(modelUrl({ source, org, repo }));
   } catch (e) {
-    if (box.dataset.key === key) box.replaceChildren(crumb, h("h1", { class: "mono" }, id), h("p", { class: "note error" }, e.message));
-    return;
+    // A model that is not stored is no error: the page then offers to fetch it.
+    if (e.status !== 404) {
+      if (box.dataset.key === key) box.replaceChildren(crumb, h("h1", { class: "mono" }, id), h("p", { class: "note error" }, e.message));
+      return;
+    }
   }
   if (box.dataset.key !== key || box.hidden) return;
   if (!model) {

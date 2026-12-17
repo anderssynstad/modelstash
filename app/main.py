@@ -175,6 +175,16 @@ def list_models():
     return storage.list_models()
 
 
+@app.get("/api/models/{source}/{org}/{repo}", dependencies=[Depends(require_storage)])
+def get_model(source: str, org: str, repo: str):
+    try:
+        return storage.get_model(source, org, repo)
+    except ValueError:
+        raise HTTPException(400, "Invalid model reference")
+    except FileNotFoundError:
+        raise HTTPException(404, "Model not found in storage")
+
+
 @app.delete("/api/models/{source}/{org}/{repo}", status_code=204, dependencies=[Depends(require_storage)])
 def delete_model(source: str, org: str, repo: str) -> None:
     if queue.is_active(source, f"{org}/{repo}"):

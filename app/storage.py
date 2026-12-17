@@ -32,25 +32,27 @@ def _files(repo: Path) -> list[dict]:
     return sorted(files, key=lambda f: f["path"])
 
 
+def _model(source: str, repo: Path) -> dict:
+    files = _files(repo)
+    return {
+        "source": source,
+        "org": repo.parent.name,
+        "repo": repo.name,
+        "id": f"{repo.parent.name}/{repo.name}",
+        "path": str(repo),
+        "size": sum(f["size"] for f in files),
+        "modified": max((f["modified"] for f in files), default=repo.stat().st_mtime),
+        "files": files,
+    }
+
+
 def list_models() -> list[dict]:
     models = []
     for source in SOURCES:
         for repo in sorted((MODELS_DIR / source).glob("[!.]*/[!.]*")):
             if not repo.is_dir():
                 continue
-            files = _files(repo)
-            models.append(
-                {
-                    "source": source,
-                    "org": repo.parent.name,
-                    "repo": repo.name,
-                    "id": f"{repo.parent.name}/{repo.name}",
-                    "path": str(repo),
-                    "size": sum(f["size"] for f in files),
-                    "modified": max((f["modified"] for f in files), default=repo.stat().st_mtime),
-                    "files": files,
-                }
-            )
+            models.append(_model(source, repo))
     return models
 
 
@@ -67,6 +69,10 @@ def _stored(source: str, org: str, repo: str) -> Path:
     if path.resolve() != MODELS_DIR.resolve() / source / org / repo or not path.is_dir():
         raise FileNotFoundError(path)
     return path
+
+
+def get_model(source: str, org: str, repo: str) -> dict:
+    return _model(source, _stored(source, org, repo))
 
 
 def delete_model(source: str, org: str, repo: str) -> None:
