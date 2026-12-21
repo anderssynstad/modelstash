@@ -237,6 +237,8 @@ main { max-width: 76rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 .head-row .actions, .head-row > input, .head-row > h2 + span.note:last-child { margin-left: auto; }
 .head-row > input { width: min(100%, 17rem); }
 .head-row > input + button { margin-left: 0; }
+/* A filter and the buttons beside it are as tall as the row itself, on whichever line they land. */
+.head-row > input, .head-row > input ~ button { height: 2.4rem; }
 .pick-lists .panel + .head-row { margin-top: 1.5rem; }
 .row.plain { cursor: default; }
 .row.plain:hover { background: none; }
@@ -457,6 +459,9 @@ dialog h2 { overflow-wrap: anywhere; }
 
 @media (max-width: 860px) {
   .pick, .two, .help { grid-template-columns: minmax(0, 1fr); }
+  /* A heading row that no longer fits goes onto a second line, and its filter takes the room that is left. */
+  .head-row { flex-wrap: wrap; }
+  .head-row > input { flex: 1 1 8rem; }
   .pick-side, .help-nav { position: static; }
   .help { gap: 1rem; }
   .help-nav { display: flex; flex-wrap: wrap; }
