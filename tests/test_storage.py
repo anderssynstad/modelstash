@@ -119,6 +119,13 @@ def test_gguf_files_lists_first_parts_and_skips_vision_projectors(root):
     assert storage.gguf_files("huggingface", "acme", "tiny") == ["Q8_0/m-00001-of-00002.gguf", "m-Q4_K_M.gguf"]
 
 
+def test_gguf_files_skips_projectors_and_drafters_however_they_are_named(root):
+    beside = ("m.mmproj-Q8_0.gguf", "m-mmproj-BF16.gguf", "dflash-m-Q4_K_M.gguf", "dflash2-m-BF16.gguf", "MTP/mtp-m-Q8_0.gguf")
+    models = ("m-Dflash2-Q4_K_M.gguf", "m-PQ2_0-mtp.gguf", "m-NVFP4.gguf")
+    make(root, files=beside + models)
+    assert storage.gguf_files("huggingface", "acme", "tiny") == sorted(models)
+
+
 def test_probe_reports_missing_storage_and_writes_nothing(root, monkeypatch):
     assert storage._probe() is None
     assert not list(root.iterdir())

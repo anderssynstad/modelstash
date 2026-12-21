@@ -213,6 +213,10 @@
         <dd>The older, simpler method. Q8_0 is close to the original in quality and about half its size.</dd>
         <dt class="mono">F16, BF16, F32</dt>
         <dd>Not quantised: 16-bit or 32-bit numbers as the model was trained. The largest files.</dd>
+        <dt class="mono">NVFP4, MXFP4</dt>
+        <dd>4-bit floating-point formats. NVFP4 is NVIDIA's, meant for its recent GPUs; MXFP4 is an open standard. How well they run depends on the software and the hardware.</dd>
+        <dt class="mono">PQ2_0, TQ3_0 and similar</dt>
+        <dd>Other letters before the Q are a publisher's own method. The model card says what it is and what software can run it.</dd>
         <dt class="mono">UD-</dt>
         <dd>"Unsloth Dynamic": quantisations published by Unsloth in which different layers keep different precision.</dd>
         <dt>imatrix</dt>
@@ -243,6 +247,8 @@
       <dl>
         <dt class="mono">mmproj</dt>
         <dd>The vision projector. llama.cpp needs it beside the main GGUF file for image input, so tick it together with a quantisation when you want that.</dd>
+        <dt class="mono">dflash, mtp</dt>
+        <dd>A drafter: a small extra model that guesses several tokens ahead, which the main model then only has to check. It speeds up generation in software that supports it, and takes memory of its own. It is optional. A quantisation whose name ends in <span class="mono">-mtp</span> has the drafter built in.</dd>
         <dt class="mono">-00001-of-00003</dt>
         <dd>One large file split into parts. All parts are needed; programs are pointed at the first.</dd>
         <dt>Chat template</dt>

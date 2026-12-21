@@ -117,12 +117,17 @@ def download_record(repo: Path, relative: str) -> dict | None:
     return {"commit": commit.strip(), "etag": etag.strip()}
 
 
+# Told by the names their publishers give them: a projector says mmproj somewhere, a drafter starts with dflash or mtp.
+_COMPANION = re.compile(r"(?:^|[-._])mmproj(?:[-._]|$)|^(?:dflash|mtp[-._])", re.IGNORECASE)
+
+
 def gguf_files(source: str, org: str, repo: str) -> list[str]:
-    """The GGUF files that hold a model's metadata: the first part of a split file, no vision projectors."""
+    """The GGUF files that hold a model's metadata: the first part of a split file, and no vision
+    projectors or drafters, which are small models of their own beside it."""
     names = [f["path"] for f in _files(_stored(source, org, repo)) if f["path"].endswith(".gguf")]
     return [
         name for name in names
-        if not Path(name).name.startswith("mmproj") and not re.search(r"-(?!00001)\d{5}-of-\d{5}\.gguf$", name)
+        if not _COMPANION.search(Path(name).name) and not re.search(r"-(?!00001)\d{5}-of-\d{5}\.gguf$", name)
     ]
 
 

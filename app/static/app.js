@@ -408,6 +408,7 @@ const TAG_HINTS = {
   "In storage": "Already in storage, so it cannot be ticked again.",
   "Partly in storage": "Some of these files are already in storage. Ticking fetches the rest.",
   "vision projector": "The mmproj file. llama.cpp needs it beside the main GGUF file for image input.",
+  drafter: "A small extra model (DFlash or MTP) that guesses tokens ahead for the main model to check. Optional: it speeds up generation where the software supports it.",
   safetensors: "The original weights as plain data, for Transformers, vLLM and similar software.",
   bin: OLD_FORMAT_HINT,
   pt: OLD_FORMAT_HINT,
@@ -547,10 +548,20 @@ function fileMatcher(text, files) {
   return (path) => tests.some((test) => test(path));
 }
 
-const QUANT_NAME = "(?:UD-)?(?:I?Q\\d+(?:_[A-Z0-9]+)*|BF16|F16|F32)";
+// A trailing -mtp is part of the name: that file is the quantisation with a draft head built in.
+const QUANT_NAME = "(?:UD-)?(?:(?:I|PT?|T)?Q\\d+(?:_[A-Z0-9]+)*|(?:NV|MX)FP\\d+(?:_[A-Z0-9]+)*|BF16|F16|F32)(?:-MTP)?";
 const QUANT_FILE = new RegExp(`(?:^|[-._])(${QUANT_NAME})(?:-\\d{5}-of-\\d{5})?\\.gguf$`, "i");
 const QUANT_FOLDER = new RegExp(`^${QUANT_NAME}$`, "i");
 const SHARD = /-\d{5}-of-\d{5}(?=\.[^.]+$)/;
+// Files that go beside a model instead of being one, told by the names their publishers give them:
+// a projector says mmproj somewhere, a drafter starts with dflash or mtp.
+const PROJECTOR = /(?:^|[-._])mmproj(?:[-._]|$)/i;
+const DRAFTER = /^(?:dflash|mtp[-._])/i;
+const COMPANIONS = ["vision projector", "drafter"];
+
+function companion(name) {
+  return PROJECTOR.test(name) ? "vision projector" : DRAFTER.test(name) ? "drafter" : null;
+}
 
 let page = null; // the open model: { source, model, files, quants, tree, selection }
 
@@ -564,10 +575,10 @@ function splitQuants(files) {
     const name = parts[parts.length - 1];
     let key = null;
     let label = null;
-    if (parts.length === 1 && !name.startsWith("mmproj")) {
+    if (parts.length === 1 && !companion(name)) {
       const match = name.match(QUANT_FILE);
       if (match) [key, label] = [name.replace(SHARD, ""), match[1]];
-    } else if (parts.length === 2 && QUANT_FOLDER.test(parts[0]) && name.endsWith(".gguf")) {
+    } else if (parts.length === 2 && QUANT_FOLDER.test(parts[0]) && name.endsWith(".gguf") && !companion(name)) {
       [key, label] = [`${parts[0]}/`, parts[0]];
     }
     if (key == null) {
@@ -663,7 +674,7 @@ function fileRow(file, name) {
       "label",
       { class: "row" },
       tick([file], file.path),
-      h("span", { class: "mono name" }, name, name.startsWith("mmproj") && h("span", { class: "note" }, " vision projector")),
+      h("span", { class: "mono name" }, name, companion(name) && h("span", { class: "note" }, ` ${companion(name)}`)),
       h(
         "span",
         { class: "mid" },
@@ -1098,9 +1109,9 @@ function jobLabels(job) {
   if (!job.include.length) return ["all files"];
   const units = storedUnits(job.include.map((path) => ({ path, size: 0 })));
   const labels = units.filter((u) => u.kind === "quantisation").map((u) => u.label);
-  if (units.some((u) => u.kind === "vision projector")) labels.push("vision projector");
+  labels.push(...COMPANIONS.filter((kind) => units.some((u) => u.kind === kind)));
   if (!labels.length) return job.include.length > 3 ? [`${job.include.length} selected files`] : job.include;
-  const others = sum(units.filter((u) => u.kind !== "quantisation" && u.kind !== "vision projector").map((u) => ({ n: u.files.length })), "n");
+  const others = sum(units.filter((u) => u.kind !== "quantisation" && !COMPANIONS.includes(u.kind)).map((u) => ({ n: u.files.length })), "n");
   if (others) labels.push(`${others} other ${others === 1 ? "file" : "files"}`);
   return labels;
 }
@@ -1306,8 +1317,8 @@ function storedUnits(files) {
     const name = parts[parts.length - 1];
     const quant = name.match(QUANT_FILE);
     let unit;
-    if (parts.length === 2 && QUANT_FOLDER.test(parts[0]) && name.endsWith(".gguf")) unit = [`${parts[0]}/`, parts[0], "quantisation"];
-    else if (name.startsWith("mmproj")) unit = [file.path, name, "vision projector"];
+    if (companion(name)) unit = [file.path, name, companion(name)];
+    else if (parts.length === 2 && QUANT_FOLDER.test(parts[0]) && name.endsWith(".gguf")) unit = [`${parts[0]}/`, parts[0], "quantisation"];
     else if (parts.length === 1 && quant) unit = [name.replace(SHARD, ""), quant[1], "quantisation"];
     else if (SHARD.test(name)) unit = [file.path.replace(SHARD, "-*"), file.path.replace(SHARD, "-*"), "weights"];
     else if (file.size >= 1e8) unit = [file.path, file.path, "weights"];
@@ -1331,7 +1342,7 @@ function storedUnits(files) {
 // The labels on a row: which quantisations are stored, or the format of the weights.
 function storedLabels(units) {
   const labels = units.filter((u) => u.kind === "quantisation").map((u) => u.label);
-  if (units.some((u) => u.kind === "vision projector")) labels.push("vision projector");
+  labels.push(...COMPANIONS.filter((kind) => units.some((u) => u.kind === kind)));
   for (const unit of units) {
     const format = unit.files[0].path.split(".").pop();
     if (unit.kind === "weights" && !labels.includes(format)) labels.push(format);
