@@ -21,7 +21,7 @@
     <nav class="tabs" aria-label="Sections">
       <a href="#explore" data-view="explore">Explore</a>
       <a href="#download" data-view="download">Download</a>
-      <a href="#browse" data-view="browse">Browse</a>
+      <a href="#browse" data-view="browse">Browse<span class="state" id="updates-mark" hidden><span class="dot" aria-hidden="true"></span><span class="visually-hidden" id="updates-mark-text"></span></span></a>
     </nav>
     <div class="top-right">
       <div class="disk" id="disk" title="Everything on the volume that holds the models, not only the models" hidden>
@@ -149,6 +149,7 @@
         <span class="note" id="browse-summary"></span>
         <input type="search" id="browse-filter" placeholder="Filter by name" aria-label="Filter models by name" autocomplete="off" spellcheck="false">
         <button type="button" class="quiet" id="browse-refresh">Refresh</button>
+        <button type="button" class="quiet" id="browse-check">Check for updates</button>
       </div>
       <table class="models">
         <thead>

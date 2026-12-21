@@ -16,6 +16,9 @@ and keeping that storage tidy. One Docker image, one process, no external web re
   publishes. A file that differs is removed, so trying again fetches it anew.
 - **Browse.** See what is stored and where the space goes. Delete a whole model, or only the
   quantisations you no longer need.
+- **Update.** While the app is open it asks the Hub, at most once a day, whether the stored files
+  have changed there. A changed model is marked on the Browse tab; its page says which files
+  changed and fetches the new versions with one button.
 - **Inspect.** Read the metadata inside a stored GGUF file, including its chat template, and see
   whether all GGUF files of a model carry the same template.
 - **Help.** A built-in page explains what `Q4_K_M`, `mmproj`, `A3B` and the other names mean.

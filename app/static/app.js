@@ -51,6 +51,13 @@ function fmtDate(date) {
   return date.toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
 }
 
+function fmtAgo(time) {
+  const minutes = Math.floor((Date.now() / 1000 - time) / 60);
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return `${minutes} min ago`;
+  return minutes < 2880 ? `${Math.floor(minutes / 60)} h ago` : `${Math.floor(minutes / 1440)} days ago`;
+}
+
 function fmtLeft(seconds) {
   if (seconds < 90) return `${Math.ceil(seconds)} s left`;
   if (seconds < 5400) return `${Math.round(seconds / 60)} min left`;
@@ -305,7 +312,8 @@ function route() {
   const parts = location.hash.slice(1).split("/");
   const view = VIEWS.includes(parts[0]) ? parts[0] : "explore";
   for (const name of VIEWS) $(`view-${name}`).hidden = name !== view;
-  if (view !== currentView) {
+  const arrived = view !== currentView;
+  if (arrived) {
     currentView = view;
     window.scrollTo(0, 0);
   }
@@ -322,7 +330,8 @@ function route() {
   }
   if (view === "download") pollJobs();
   if (view === "browse") {
-    if (parts.length === 4) showStored(parts[1], `${parts[2]}/${parts[3]}`);
+    // Coming back from another tab, the model is read again: a download may have changed it.
+    if (parts.length === 4) showStored(parts[1], `${parts[2]}/${parts[3]}`, arrived && $("browse-model").dataset.key === parts.slice(1).join("/"));
     else {
       showStored(null);
       loadModels();
@@ -369,6 +378,7 @@ async function refreshStatus() {
   }
   if (page) renderSelection();
   if (stored) syncStored();
+  showUpdates(status.updates || {});
 }
 
 // ---------- Explore: the result list ----------
@@ -1343,6 +1353,36 @@ async function deleteModel(m) {
   return true;
 }
 
+// A small mark; what it means is in the tooltip and, for screen readers, in hidden text.
+function stateDot(state, text) {
+  return h("span", { class: "state", title: text }, h("span", { class: `dot ${state}`, "aria-hidden": "true" }), h("span", { class: "visually-hidden" }, ` (${text})`));
+}
+
+function listMark(upstream) {
+  if (!upstream || upstream.error || !(upstream.changed || upstream.gone)) return null;
+  const text = [upstream.changed && `${countFiles(upstream.changed)} changed upstream`, upstream.gone && `${countFiles(upstream.gone)} no longer upstream`]
+    .filter(Boolean)
+    .join(", ");
+  return stateDot(upstream.changed ? "changed" : "gone", `${text}, checked ${fmtAgo(upstream.checked)}`);
+}
+
+let checking = false;
+let checkingTimer = null;
+
+// The mark on the Browse tab. While the server is checking, it is asked again soon, and the list is read anew when it is done.
+function showUpdates({ checking: busy = false, changed = 0 }) {
+  const text = `${changed} stored ${changed === 1 ? "model has" : "models have"} upstream changes`;
+  $("updates-mark").hidden = !changed;
+  $("updates-mark").title = text;
+  $("updates-mark-text").textContent = ` (${text})`;
+  $("browse-check").disabled = busy;
+  $("browse-check").textContent = busy ? "Checking…" : "Check for updates";
+  clearTimeout(checkingTimer);
+  if (busy) checkingTimer = setTimeout(refreshStatus, 1500);
+  else if (checking && !$("view-browse").hidden && !$("browse-list").hidden) loadModels(false);
+  checking = busy;
+}
+
 function renderModels() {
   const needle = $("browse-filter").value.trim().toLowerCase();
   const direction = sortDown ? -1 : 1;
@@ -1382,6 +1422,7 @@ function renderModels() {
           "td",
           {},
           h("a", { class: "mono result-id", href }, m.id),
+          listMark(m.upstream),
           h("div", { class: "labels" }, storedLabels(storedUnits(m.files)).map(tag)),
         ),
         h("td", { class: "col-source" }, sourceLabel(sourceById(m.source))),
@@ -1407,10 +1448,12 @@ function renderModels() {
   );
 }
 
-async function loadModels() {
+// follow: a model the server has no answer for yet is being checked, so the status is asked for at once.
+async function loadModels(follow = true) {
   try {
     models = await api("/api/models");
     renderModels();
+    if (follow && models.some((m) => !m.upstream)) refreshStatus();
   } catch (e) {
     $("models").replaceChildren(h("tr", {}, h("td", { colspan: "6", class: "note error" }, e.message)));
   }
@@ -1418,6 +1461,15 @@ async function loadModels() {
 
 $("browse-filter").addEventListener("input", renderModels);
 $("browse-refresh").addEventListener("click", loadModels);
+$("browse-check").addEventListener("click", async () => {
+  try {
+    await api("/api/updates/check", { method: "POST" });
+  } catch (e) {
+    $("browse-summary").textContent = e.message;
+    $("browse-summary").className = "note error";
+  }
+  refreshStatus();
+});
 for (const button of document.querySelectorAll("[data-sort]")) {
   button.addEventListener("click", () => {
     if (sortKey === button.dataset.sort) sortDown = !sortDown;
@@ -1623,6 +1675,146 @@ async function loadTemplates(model) {
   );
 }
 
+// ---------- Browse: what changed upstream ----------
+
+const UPSTREAM_STATES = {
+  changed: ["Changed upstream", "The file upstream differs from the stored one."],
+  gone: ["No longer upstream", "Removed or renamed upstream. The stored copy is untouched."],
+  unknown: ["No download record", "Not downloaded by Modelstash, so the version is not known."],
+};
+const UPSTREAM_ORDER = ["changed", "gone", "unknown"];
+
+function upstreamMessage(content, isError = false) {
+  const box = $("upstream-message");
+  box.hidden = false;
+  box.className = isError ? "message error" : "message ok";
+  box.replaceChildren(...[content].flat());
+}
+
+async function queueUpdate(model, files) {
+  // Always the exact paths: an empty list would mean the whole model, every quantisation of it.
+  const body = { source: model.source, repo_id: model.id, include: files.map((f) => globEscape(f.path)), size: sum(files, "size") };
+  try {
+    await api("/api/downloads", { method: "POST", body });
+    upstreamMessage(["Added to the queue. ", h("a", { href: "#download" }, "Open the queue")]);
+  } catch (e) {
+    upstreamMessage(e.message, true);
+  }
+}
+
+// Marks the rows, and fills the box in the side rail with what the marks stand for.
+function renderUpstream(model, answer) {
+  const found = new Map(answer.files.map((f) => [f.path, f]));
+  const lines = { changed: [], gone: [], unknown: [] };
+  for (const unit of stored.units) {
+    const by = { changed: [], gone: [], unknown: [] };
+    for (const file of unit.files) {
+      const state = found.get(file.path);
+      if (state) by[state.state].push(state);
+      // Only a file with a row of its own, inside a folded group, has a place for a mark.
+      if (file.mark) fill(file.mark, state && stateDot(state.state, UPSTREAM_STATES[state.state][0]));
+    }
+    const states = UPSTREAM_ORDER.filter((s) => by[s].length);
+    const text = states
+      .map((s) => (unit.files.length === 1 ? UPSTREAM_STATES[s].join(". ") : `${countFiles(by[s].length)}: ${UPSTREAM_STATES[s][0].toLowerCase()}`))
+      .join(", ");
+    fill(unit.mark, states.length > 0 && stateDot(states[0], text));
+    const label = unit.kind === "quantisation" ? unit.label : unit.name;
+    fill(
+      unit.slot,
+      by.changed.length > 0 &&
+        iconButton("retry", `Update ${label} (${fmtSize(sum(by.changed, "size"))})`, (event) => {
+          event.preventDefault(); // updating must not tick the row or unfold it
+          queueUpdate(model, by.changed);
+        }),
+    );
+    for (const s of states) {
+      // A quantisation or the weights are one line however many parts they have; small files are named.
+      if (unit.kind) lines[s].push({ unit, label, files: by[s] });
+      else for (const file of by[s]) lines[s].push({ unit, label: file.path, files: [file] });
+    }
+  }
+  const line = ({ unit, label, files }) => {
+    const dates = files.map((f) => f.date).filter(Boolean).sort();
+    const titles = [...new Set(files.map((f) => f.title).filter(Boolean))];
+    return linkHover(
+      h(
+        "li",
+        { title: titles.join("\n") || null },
+        h("span", { class: "mono line-name" }, label, files.length > 1 && h("span", { class: "note" }, ` ${countFiles(files.length)}`)),
+        dates.length > 0 && h("span", { class: "note" }, fmtDate(new Date(dates.at(-1)))),
+        files[0].size != null && h("span", { class: "line-size" }, fmtSize(sum(files, "size"))),
+      ),
+      unit,
+    );
+  };
+  const group = (s) =>
+    lines[s].length > 0 &&
+    h("section", { class: "group" }, h("h3", {}, h("span", { class: `dot ${s}`, "aria-hidden": "true" }), UPSTREAM_STATES[s][0]), h("ul", { class: "lines" }, lines[s].map(line)));
+
+  const changed = answer.files.filter((f) => f.state === "changed");
+  const unknown = answer.files.filter((f) => f.state === "unknown").length;
+  const compared = model.files.length - unknown;
+  const commits = answer.commits.length + answer.more_commits;
+  const size = sum(changed, "size");
+  const short = freeBytes != null && size > freeBytes;
+  const source = sourceLabel(sourceById(model.source));
+  fill(
+    $("upstream-box"),
+    !lines.changed.length &&
+      !lines.gone.length &&
+      compared > 0 &&
+      h(
+        "p",
+        { class: "verdict" },
+        icon("check"),
+        h("strong", {}, "Up to date"),
+        h("span", { class: "note" }, unknown ? `${countFiles(compared)} ${compared === 1 ? "matches" : "match"} ${source}` : compared === 1 ? `The file matches ${source}` : `All ${compared} files match ${source}`),
+      ),
+    UPSTREAM_ORDER.map(group),
+    unknown > 0 && h("p", { class: "note" }, UPSTREAM_STATES.unknown[1]),
+    commits > 0 &&
+      h(
+        "details",
+        {},
+        h("summary", {}, `${commits} ${commits === 1 ? "commit" : "commits"} since your last download`),
+        h(
+          "ul",
+          { class: "commits" },
+          answer.commits.map((c) => h("li", {}, h("span", { class: "date" }, fmtDate(new Date(c.date))), h("span", {}, c.title), h("code", {}, c.id))),
+        ),
+        answer.more_commits > 0 && h("p", { class: "note" }, `and ${answer.more_commits} older`),
+      ),
+    changed.length > 0 && h("button", { type: "button", class: "primary", onclick: () => queueUpdate(model, changed) }, `Update ${countFiles(changed.length)} · ${fmtSize(size)}`),
+    changed.length > 0 &&
+      h(
+        "p",
+        { class: short ? "note error" : "note" },
+        `A stored file is replaced once its new version has finished downloading. Needs ${fmtSize(size)} free meanwhile${short ? `, and only ${fmtSize(freeBytes)} is free` : ""}.`,
+      ),
+    h("div", { class: "message", id: "upstream-message", hidden: true }),
+  );
+}
+
+async function loadUpstream(model, refresh = false) {
+  const current = () => stored && stored.model === model;
+  const again = iconButton("retry", "Check again", () => loadUpstream(model, true));
+  $("upstream-status").replaceChildren(h("span", { class: "note" }, "Checking…"));
+  let answer;
+  try {
+    answer = await api(`${modelUrl(model)}/upstream${refresh ? "?refresh=true" : ""}`);
+  } catch (e) {
+    if (!current()) return;
+    $("upstream-status").replaceChildren(again);
+    $("upstream-box").replaceChildren(h("p", { class: "note error" }, e.message));
+    return;
+  }
+  if (!current()) return;
+  $("upstream-status").replaceChildren(h("span", { class: "note" }, `Checked ${fmtAgo(answer.checked)}`), again);
+  renderUpstream(model, answer);
+  refreshStatus(); // this answer may have changed the mark on the Browse tab
+}
+
 async function showStored(source, id, reload = false) {
   const box = $("browse-model");
   if (source == null) {
@@ -1680,8 +1872,8 @@ async function showStored(source, id, reload = false) {
         unit.files.length > 1 && unit.kind !== "quantisation" ? "summary" : "label",
         { class: "row" },
         unitTick(unit),
-        h("span", { class: "mono name" }, name),
-        h("span", { class: "mid" }, middle, h("span", { class: "icon-row" }, unitButtons(model, unit))),
+        h("span", { class: "mono name" }, name, " ", (unit.mark = h("span", {}))),
+        h("span", { class: "mid" }, middle, h("span", { class: "icon-row" }, (unit.slot = h("span", { class: "update-slot" })), unitButtons(model, unit))),
         h("span", { class: "size" }, fmtSize(unit.size)),
       ),
       unit,
@@ -1695,7 +1887,7 @@ async function showStored(source, id, reload = false) {
     const el = row(unit, [unit.name, unit.kind && h("span", { class: "note" }, ` ${unit.kind}`)], unit.files.length > 1 && unit.kind && h("span", { class: "note" }, countFiles(unit.files.length)));
     if (el.tagName !== "SUMMARY") return h("li", {}, el);
     // Several files on one line: it opens to show them.
-    const parts = unit.files.map((f) => h("li", {}, h("div", { class: "row plain" }, h("span", {}), h("span", { class: "mono name" }, f.path), h("span", {}), h("span", { class: "size" }, fmtSize(f.size)))));
+    const parts = unit.files.map((f) => h("li", {}, h("div", { class: "row plain" }, h("span", {}), h("span", { class: "mono name" }, f.path, " ", (f.mark = h("span", {}))), h("span", {}), h("span", { class: "size" }, fmtSize(f.size)))));
     return h("li", {}, h("details", {}, el, h("ul", { class: "nested" }, parts)));
   });
 
@@ -1751,6 +1943,8 @@ async function showStored(source, id, reload = false) {
             fact("Path", h("span", { class: "model-path" }, h("code", {}, model.path), copyButton(model.path))),
           ),
         ),
+        h("div", { class: "head-row" }, h("h2", {}, "Upstream"), h("div", { class: "actions", id: "upstream-status" })),
+        h("div", { class: "panel upstream", id: "upstream-box" }, h("p", { class: "note" }, `Asking ${sourceLabel(sourceById(model.source))} what has changed…`)),
         h(
         "aside",
         { class: "pick-side" },
@@ -1790,6 +1984,7 @@ async function showStored(source, id, reload = false) {
   );
   syncStored();
   loadTemplates(model);
+  loadUpstream(model);
 }
 
 // The Help page's own menu scrolls within the page; the address is already used for the tabs.

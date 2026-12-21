@@ -14,6 +14,7 @@ from pathlib import Path
 from huggingface_hub import snapshot_download
 from tqdm import tqdm
 
+from . import storage
 from .sources import huggingface
 
 _bars = []
@@ -40,9 +41,13 @@ def _emit(**event) -> None:
 
 def _present(dest: Path, file: dict) -> bool:
     try:
-        return (dest / file["path"]).stat().st_size == file["size"]
+        if (dest / file["path"]).stat().st_size != file["size"]:
+            return False
     except OSError:
         return False
+    # A file of the right size with another checksum is an older version, which the library replaces.
+    record = storage.download_record(dest, file["path"])
+    return record is None or record["etag"] == (file["sha256"] or file["git_sha1"])
 
 
 class _Reporter:

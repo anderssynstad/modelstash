@@ -10,6 +10,7 @@ from huggingface_hub.utils import filter_repo_objects
 
 REPO_ID_PATTERN = r"^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"
 TEXT_LIMIT = 1_000_000
+TITLE_LIMIT = 200
 
 
 def redact(text: str) -> str:
@@ -82,6 +83,30 @@ def files(repo_id: str, include: list[str]):
         }
         for s in matched
     ]
+
+
+def listing(repo_id: str) -> dict[str, dict]:
+    """Every file the model has now, with the checksum huggingface_hub notes when it downloads one."""
+    info = HfApi().model_info(repo_id, files_metadata=True)
+    return {s.rfilename: {"size": s.size or 0, "etag": s.lfs["sha256"] if s.lfs else s.blob_id} for s in info.siblings or []}
+
+
+def history(repo_id: str, paths: list[str], downloaded: set[str]) -> tuple[dict[str, dict], list[dict]]:
+    """The last change to each given file, and the commits made after the newest one in `downloaded`."""
+    api = HfApi()
+    found = api.get_paths_info(repo_id, paths, expand=True) if paths else []
+    last = {
+        f.path: {"date": f.last_commit.date.isoformat(), "title": f.last_commit.title[:TITLE_LIMIT]}
+        for f in found
+        if getattr(f, "last_commit", None)
+    }
+    commits = []
+    for commit in api.list_repo_commits(repo_id):
+        if commit.commit_id in downloaded:
+            return last, commits
+        commits.append({"id": commit.commit_id[:7], "date": commit.created_at.isoformat(), "title": commit.title[:TITLE_LIMIT]})
+    # No download is in the history, which was rewritten: "since the download" then has no answer.
+    return last, []
 
 
 def model(repo_id: str, include: list[str]) -> dict:

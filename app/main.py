@@ -14,11 +14,12 @@ from fastapi.staticfiles import StaticFiles
 from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
 from pydantic import BaseModel, Field
 
-from . import gguf, jobs, storage
+from . import gguf, jobs, storage, updates
 from .sources import huggingface
 
 watchdog = storage.Watchdog()
 queue = jobs.Queue()
+checker = updates.Checker(huggingface)
 
 HEADERS = {
     # Nothing is loaded from other origins, and inline scripts and styles are refused.
@@ -34,6 +35,7 @@ async def lifespan(app: FastAPI):
     watchdog.start()
     yield
     queue.shutdown()
+    checker.shutdown()
 
 
 app = FastAPI(title="Modelstash", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
@@ -105,7 +107,9 @@ def status():
     if watchdog.ok:
         usage = shutil.disk_usage(storage.MODELS_DIR)
         info.update(total=usage.total, free=usage.free)
-    return {"storage": info, "sources": [{"id": k, "name": v} for k, v in storage.SOURCES.items()]}
+        # The page asks for this every few seconds while it is open, which is what keeps the answers fresh.
+        checker.tick()
+    return {"storage": info, "sources": [{"id": k, "name": v} for k, v in storage.SOURCES.items()], "updates": checker.status()}
 
 
 Source = Literal["huggingface"]
@@ -179,7 +183,13 @@ def remove_download(job_id: int) -> None:
 
 @app.get("/api/models", dependencies=[Depends(require_storage)])
 def list_models():
-    return storage.list_models()
+    # A model that is being downloaded changes by the second, so it is not checked until it is done.
+    return [{**m, "upstream": None if queue.is_active(m["source"], m["id"]) else checker.peek(m)} for m in storage.list_models()]
+
+
+@app.post("/api/updates/check", status_code=204, dependencies=[Depends(require_storage)])
+def check_updates() -> None:
+    checker.check_all()
 
 
 @app.get("/api/models/{source}/{org}/{repo}", dependencies=[Depends(require_storage)])
@@ -202,6 +212,19 @@ def delete_model(source: str, org: str, repo: str) -> None:
         raise HTTPException(400, "Invalid model reference")
     except FileNotFoundError:
         raise HTTPException(404, "Model not found in storage")
+    checker.forget(source, f"{org}/{repo}")
+
+
+@app.get("/api/models/{source}/{org}/{repo}/upstream", dependencies=[Depends(require_storage)])
+def upstream(source: str, org: str, repo: str, refresh: bool = False):
+    """What changed at the source since the stored files were downloaded."""
+    try:
+        model = storage.get_model(source, org, repo)
+    except ValueError:
+        raise HTTPException(400, "Invalid model reference")
+    except FileNotFoundError:
+        raise HTTPException(404, "Model not found in storage")
+    return hub(checker.answer, model, refresh)
 
 
 @app.get("/api/models/{source}/{org}/{repo}/gguf", dependencies=[Depends(require_storage)])

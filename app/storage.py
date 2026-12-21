@@ -108,6 +108,15 @@ def delete_files(source: str, org: str, repo: str, relatives: list[str]) -> None
         _remove_if_empty(root.parent)
 
 
+def download_record(repo: Path, relative: str) -> dict | None:
+    """What huggingface_hub noted when it downloaded a file: the commit it came from and its checksum."""
+    try:
+        commit, etag = (repo / ".cache" / "huggingface" / "download" / f"{relative}.metadata").read_text().splitlines()[:2]
+    except (OSError, ValueError):
+        return None  # put there by hand, or the note cannot be read
+    return {"commit": commit.strip(), "etag": etag.strip()}
+
+
 def gguf_files(source: str, org: str, repo: str) -> list[str]:
     """The GGUF files that hold a model's metadata: the first part of a split file, no vision projectors."""
     names = [f["path"] for f in _files(_stored(source, org, repo)) if f["path"].endswith(".gguf")]
